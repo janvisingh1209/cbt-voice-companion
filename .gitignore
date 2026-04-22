@@ -1,0 +1,36 @@
+# Virtual Environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Environment variables / API keys
+.env
+*.env
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# ChromaDB embeddings (large binary files - users rebuild locally)
+embeddings/
+
+# Temporary audio files
+temp_user_audio.wav
+
+# Session data (personal user data)
+data/sessions.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
