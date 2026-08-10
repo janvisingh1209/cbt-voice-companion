@@ -21,7 +21,7 @@ class TherapistLLM:
         if not self.api_key:
             print("Warning: GROQ_API_KEY environment variable not set.")
 
-        self.client = Groq(api_key=self.api_key)
+        self.client = Groq(api_key=self.api_key) if self.api_key else None
 
         # Initialize response validator
         self.validator = ResponseValidator()
@@ -74,6 +74,12 @@ class TherapistLLM:
                 f"Let's try using **{cbt_technique.title()}** to work through "
                 "this together. Your feelings are valid, and we can take this "
                 "one step at a time."
+            )
+
+        if not self.client:
+            return (
+                "I’m not able to reach the AI service right now because the Groq key is missing. "
+                "Please add GROQ_API_KEY in your Render environment variables and redeploy."
             )
 
         # -----------------------------------------------------

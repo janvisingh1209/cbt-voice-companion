@@ -128,8 +128,15 @@ def load_models():
     whisper = pipeline("automatic-speech-recognition", model="openai/whisper-tiny.en")
     return rag, llm, whisper, crisis
 
-with st.spinner("Waking up AI models..."):
-    rag_pipeline, llm, whisper, crisis_detector = load_models()
+try:
+    with st.spinner("Waking up AI models..."):
+        rag_pipeline, llm, whisper, crisis_detector = load_models()
+except Exception as e:
+    st.warning(f"Some AI features could not load on startup: {e}")
+    rag_pipeline = None
+    llm = None
+    whisper = None
+    crisis_detector = CrisisDetector()
 
 # ---------------------------------------------------------
 # 2. Setup Chat Session State
