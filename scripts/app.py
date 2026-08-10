@@ -3,7 +3,7 @@ import os
 import json
 import time
 from datetime import datetime
-from transformers import pipeline
+from groq import Groq
 from audio_recorder_streamlit import audio_recorder
 
 
@@ -125,18 +125,13 @@ def load_models():
     rag = RAGPipeline()
     llm = TherapistLLM()
     crisis = CrisisDetector()
-    whisper = pipeline("automatic-speech-recognition", model="openai/whisper-tiny.en")
-    return rag, llm, whisper, crisis
+    # Whisper transcription now runs via Groq's hosted API instead of
+    # loading the model locally, to keep memory usage low on deployment.
+    groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
+    return rag, llm, groq_client, crisis
 
-try:
-    with st.spinner("Waking up AI models..."):
-        rag_pipeline, llm, whisper, crisis_detector = load_models()
-except Exception as e:
-    st.warning(f"Some AI features could not load on startup: {e}")
-    rag_pipeline = None
-    llm = None
-    whisper = None
-    crisis_detector = CrisisDetector()
+with st.spinner("Waking up AI models..."):
+    rag_pipeline, llm, groq_client, crisis_detector = load_models()
 
 # ---------------------------------------------------------
 # 2. Setup Chat Session State
@@ -271,8 +266,16 @@ with st.sidebar:
                 with open(temp_audio_path, "wb") as f:
                     f.write(st.session_state.audio_bytes)
 
-                transcription = whisper(temp_audio_path)
-                user_voice_text = transcription["text"].strip()
+                try:
+                    with open(temp_audio_path, "rb") as audio_file:
+                        transcription = groq_client.audio.transcriptions.create(
+                            file=(temp_audio_path, audio_file.read()),
+                            model="whisper-large-v3-turbo",
+                        )
+                    user_voice_text = transcription.text.strip()
+                except Exception as e:
+                    st.error(f"Transcription failed: {e}")
+                    user_voice_text = ""
 
                 if user_voice_text:
                     if (
