@@ -10,6 +10,9 @@ from langchain_huggingface import HuggingFaceEmbeddings
 # Import our backend modules
 from rag_pipeline import RAGPipeline
 from llm_response import TherapistLLM
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def run_evaluation():
     print("Setting up RAGAS Evaluation Framework...")

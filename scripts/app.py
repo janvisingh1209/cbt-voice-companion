@@ -6,6 +6,7 @@ from datetime import datetime
 from transformers import pipeline
 from audio_recorder_streamlit import audio_recorder
 
+
 # Important imports from our backend
 from rag_pipeline import RAGPipeline
 from llm_response import TherapistLLM
@@ -146,51 +147,156 @@ if "last_rag_result" not in st.session_state:
 if "awaiting_mood" not in st.session_state:
     st.session_state.awaiting_mood = False
 
+if "new_message" not in st.session_state:
+    st.session_state.new_message = False
+
+if "chat_prompt" not in st.session_state:
+    st.session_state.chat_prompt = ""
+
+if "last_user_text" not in st.session_state:
+    st.session_state.last_user_text = ""
+
+if "audio_recording" not in st.session_state:
+    st.session_state.audio_recording = False
+
+if "audio_bytes" not in st.session_state:
+    st.session_state.audio_bytes = None
+
+if "audio_transcribed" not in st.session_state:
+    st.session_state.audio_transcribed = False
+
+if "audio_canceled" not in st.session_state:
+    st.session_state.audio_canceled = False
+
+# ---------------------------------------------------------
+# Chat rendering helper
+# ---------------------------------------------------------
+
+def render_chat_history():
+    for message in st.session_state.messages:
+        role = message.get("role")
+        content = message.get("content", "")
+        if role in ["user", "assistant"] and content:
+            with st.chat_message(role):
+                st.markdown(content)
+
 # ---------------------------------------------------------
 # 3. Sidebar - Voice Input & Navigation
 # ---------------------------------------------------------
 with st.sidebar:
     st.markdown("## 🎤 Voice Journal")
-    st.caption("Sometimes it's easier to speak your thoughts out loud.")
-    
-    audio_bytes = audio_recorder(
-        text="Click to record",
-        recording_color="#e74c3c",
-        neutral_color="#6366f1",
-        icon_size="2x"
-    )
-    
-    if audio_bytes:
-        st.audio(audio_bytes, format="audio/wav")
-        temp_audio_path = "temp_user_audio.wav"
-        with open(temp_audio_path, "wb") as f:
-            f.write(audio_bytes)
-            
-        with st.spinner("Transcribing..."):
-            transcription = whisper(temp_audio_path)
-            user_voice_text = transcription["text"].strip()
-            
-            if user_voice_text:
-                st.session_state.messages.append({"role": "user", "content": user_voice_text})
+    st.caption("Speak your thoughts aloud and use the buttons below to control the voice note.")
+    st.markdown("- Start recording with the button below\n- Speak while the app shows `Listening...`\n- Click the mic icon again to stop, or use Cancel to discard")
+
+    if not st.session_state.audio_recording:
+        start_col, cancel_col = st.columns([1, 1])
+        with start_col:
+            if st.button("🎙️ Start voice note", use_container_width=True, key="start_voice_btn"):
+                st.session_state.audio_recording = True
+                st.session_state.audio_bytes = None
+                st.session_state.audio_transcribed = False
+                st.session_state.audio_canceled = False
+                st.rerun()
+
+        with cancel_col:
+            if st.button("❌ Cancel voice note", use_container_width=True, key="cancel_voice_btn_idle"):
+                st.session_state.audio_recording = False
+                st.session_state.audio_bytes = None
+                st.session_state.audio_transcribed = False
+                st.session_state.audio_canceled = True
+                st.rerun()
+
+    if st.session_state.audio_recording:
+        recording_box = st.container(height=280, border=False)
+        with recording_box:
+            cancel_col, = st.columns([1])
+            with cancel_col:
+                if st.button("❌ Cancel voice note", use_container_width=True, key="cancel_voice_btn_recording"):
+                    st.session_state.audio_recording = False
+                    st.session_state.audio_bytes = None
+                    st.session_state.audio_transcribed = False
+                    st.session_state.audio_canceled = True
+                    st.rerun()
+
+            st.info("🎙️ Listening... speak now. Click the mic icon below to stop and finish your voice note.")
+
+            st.markdown(
+                "<div class='waveform'>" +
+                "<span></span>" * 8 +
+                "</div>"
+                "<style>"
+                ".waveform{display:flex;gap:4px;margin:12px 0;height:40px;align-items:center;}"
+                ".waveform span{width:6px;background:#ef4444;border-radius:999px;display:inline-block;animation:wave 0.8s ease-in-out infinite;}"
+                ".waveform span:nth-child(2){animation-delay:0.08s;}"
+                ".waveform span:nth-child(3){animation-delay:0.16s;}"
+                ".waveform span:nth-child(4){animation-delay:0.24s;}"
+                ".waveform span:nth-child(5){animation-delay:0.32s;}"
+                ".waveform span:nth-child(6){animation-delay:0.40s;}"
+                ".waveform span:nth-child(7){animation-delay:0.48s;}"
+                ".waveform span:nth-child(8){animation-delay:0.56s;}"
+                "@keyframes wave{0%,100%{height:12px;}50%{height:40px;}}"
+                "</style>",
+                unsafe_allow_html=True,
+            )
+
+            audio_bytes = audio_recorder(
+                text="Listening...",
+                recording_color="#e74c3c",
+                neutral_color="#6366f1",
+                icon_name="microphone",
+                icon_size="4x",
+                sample_rate=44100,
+                auto_start=True,
+                key="voice_recorder",
+            )
+
+            if audio_bytes:
+                st.session_state.audio_bytes = audio_bytes
+                st.session_state.audio_recording = False
+                st.session_state.audio_transcribed = False
+                st.rerun()
+
+    if st.session_state.audio_bytes and not st.session_state.audio_canceled:
+        st.audio(st.session_state.audio_bytes, format="audio/wav")
+        if not st.session_state.audio_transcribed:
+            with st.spinner("Transcribing voice note..."):
+                temp_audio_path = "temp_user_audio.wav"
+                with open(temp_audio_path, "wb") as f:
+                    f.write(st.session_state.audio_bytes)
+
+                transcription = whisper(temp_audio_path)
+                user_voice_text = transcription["text"].strip()
+
+                if user_voice_text:
+                    if (
+                        len(st.session_state.messages) == 0
+                        or st.session_state.messages[-1]["role"] != "user"
+                        or st.session_state.messages[-1]["content"].strip() != user_voice_text.strip()
+                    ):
+                        st.session_state.messages.append({"role": "user", "content": user_voice_text})
+                        st.session_state.new_message = True
+                        st.session_state.last_user_text = user_voice_text.strip()
+
+                st.session_state.audio_transcribed = True
 
     st.divider()
+
     st.markdown("### 📊 [View Dashboard](/dashboard)")
     
-    if st.button("🗑️ Clear This Conversation", use_container_width=True):
+    if st.button("🗑️ Clear This Conversation", use_container_width=True, key="clear_conversation_btn"):
         st.session_state.messages = [{
             "role": "assistant",
             "content": "Hi there. I'm here to listen. How are you feeling today?"
         }]
         st.session_state.awaiting_mood = False
         st.session_state.last_rag_result = None
+        st.session_state.new_message = False
+        st.session_state.chat_prompt = ""
+        st.session_state.last_user_text = ""
         st.rerun()
 
-# ---------------------------------------------------------
-# 4. Display Chat History
-# ---------------------------------------------------------
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+# Reserve conversation area so history renders after message processing
+history_container = st.container()
 
 # ---------------------------------------------------------
 # 5. Mood Rating Widget (After AI Response)
@@ -217,54 +323,56 @@ if st.session_state.awaiting_mood:
 # ---------------------------------------------------------
 # 6. Text Input
 # ---------------------------------------------------------
-prompt = st.chat_input("Type your thoughts here...")
+prompt = st.chat_input("Type your thoughts here...", key="chat_prompt")
 if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
+    if (
+        len(st.session_state.messages) == 0
+        or st.session_state.messages[-1]["role"] != "user"
+        or st.session_state.messages[-1]["content"].strip() != prompt.strip()
+    ):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        st.session_state.new_message = True
+        st.session_state.last_user_text = prompt.strip()
 
 # ---------------------------------------------------------
 # 7. Generate AI Response
 # ---------------------------------------------------------
-if len(st.session_state.messages) > 0 and st.session_state.messages[-1]["role"] == "user":
+if st.session_state.new_message and len(st.session_state.messages) > 0 and st.session_state.messages[-1]["role"] == "user":
     user_input = st.session_state.messages[-1]["content"]
+    st.session_state.new_message = False
     
-    with st.chat_message("assistant"):
-        with st.spinner("Thinking..."):
-            try:
-                # LAYER 1 SAFETY: CRISIS DETECTION
-                if crisis_detector.is_crisis(user_input):
-                    crisis_response = crisis_detector.get_crisis_response()
-                    st.markdown(crisis_response)
-                    st.session_state.messages.append({"role": "assistant", "content": crisis_response})
-                else:
-                    # A. Run RAG Pipeline
-                    rag_result = rag_pipeline.process_query(user_input)
-                    top_chunks_texts = [chunk["text"] for chunk in rag_result["top_chunks"]]
-                    
-                    # B. Run LLM
-                    response = llm.generate_response(
-                        user_text=user_input,
-                        emotion=rag_result["emotion"],
-                        cbt_technique=rag_result["cbt_technique"],
-                        top_chunks=top_chunks_texts
-                    )
-                    
-                    st.markdown(response)
-                    
-                    # Debug expander
-                    with st.expander("🔍 View AI Reasoning (Debug)"):
-                        st.write(f"**Detected Emotion:** {rag_result['emotion'].title()}")
-                        st.write(f"**Applied Strategy:** {rag_result['cbt_technique'].title()}")
-                        st.write("**Retrieved Sources:**")
-                        for i, chunk in enumerate(rag_result["top_chunks"], 1):
-                            st.caption(f"{i}. {chunk['source']}")
-                    
-                    # Add to history & trigger mood rating
-                    st.session_state.messages.append({"role": "assistant", "content": response})
-                    st.session_state.last_rag_result = rag_result
-                    st.session_state.awaiting_mood = True
-                    st.rerun()
-                    
-            except Exception as e:
-                st.error(f"Something went wrong processing your request: {e}")
+    with st.spinner("Thinking..."):
+        try:
+            # LAYER 1 SAFETY: CRISIS DETECTION
+            if crisis_detector.is_crisis(user_input):
+                crisis_response = crisis_detector.get_crisis_response()
+                st.session_state.messages.append({"role": "assistant", "content": crisis_response})
+                st.session_state.last_rag_result = None
+                st.session_state.awaiting_mood = False
+            else:
+                # A. Run RAG Pipeline
+                rag_result = rag_pipeline.process_query(user_input)
+                top_chunks_texts = [chunk["text"] for chunk in rag_result["top_chunks"]]
+                
+                # B. Run LLM
+                response = llm.generate_response(
+                    user_text=user_input,
+                    emotion=rag_result["emotion"],
+                    cbt_technique=rag_result["cbt_technique"],
+                    top_chunks=top_chunks_texts,
+                    conversation_history=st.session_state.messages
+                )
+                
+                st.session_state.messages.append({"role": "assistant", "content": response})
+                st.session_state.last_rag_result = rag_result
+                st.session_state.awaiting_mood = True
+
+        except Exception as e:
+            st.error(f"Something went wrong processing your request: {e}")
+
+# Render the full conversation history after any processing
+with history_container:
+    render_chat_history()
+
+# ---------------------------------------------------------
+# 5. Mood Rating Widget (After AI Response)

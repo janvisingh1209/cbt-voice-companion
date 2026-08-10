@@ -200,9 +200,28 @@ This app prioritizes user safety above all else:
 - [x] Days 10-11: Professional dashboard + session history
 - [x] Day 12: Testing (20/20 passed)
 - [x] Day 13: GitHub + documentation
-- [ ] Day 14: HuggingFace Spaces deployment
+- [ ] Day 14: Render deployment
 
 ---
+
+## 🚀 Render Deployment
+
+### Prepare the app for Render
+1. Push this repository to GitHub.
+2. Create a new Render Web Service and connect the repository.
+3. Set the following environment variable in Render:
+   - GROQ_API_KEY
+4. Render will use the included Procfile and runtime.txt automatically.
+
+### Required files
+- Procfile
+- runtime.txt
+- render.yaml
+
+### Start command
+```bash
+streamlit run scripts/app.py --server.port=$PORT --server.address=0.0.0.0
+```
 
 ## ⚠️ Disclaimer
 

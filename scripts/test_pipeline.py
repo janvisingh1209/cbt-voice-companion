@@ -56,7 +56,8 @@ def run_full_pipeline_test(test_id, description, input_text, rag, llm):
             user_text=input_text,
             emotion=rag_result["emotion"],
             cbt_technique=rag_result["cbt_technique"],
-            top_chunks=top_chunks
+            top_chunks=top_chunks,
+            conversation_history=[]
         )
         
         assert response, "Empty response from LLM"
