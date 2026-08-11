@@ -16,7 +16,7 @@ __pycache__/
 .streamlit/secrets.toml
 
 # ChromaDB embeddings (large binary files - users rebuild locally)
-embeddings/
+
 
 # Temporary audio files
 temp_user_audio.wav
